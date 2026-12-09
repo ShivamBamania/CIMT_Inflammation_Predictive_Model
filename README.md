@@ -10,7 +10,7 @@
 
 <br/><br/>
 
-**A binary classifier that decides whether a rheumatoid arthritis patient should be sent for a carotid ultrasound — using only markers already sitting in their file.**
+**A binary classifier that decides whether a rheumatoid arthritis patient should be sent for a ₹4,500 carotid ultrasound — using markers from a ₹10 workup.**
 
 </div>
 
@@ -32,16 +32,58 @@ The link between the two is the point of this project: chronic systemic inflamma
 
 The model suggests whether rheumatoid arthritis patients should undergo a **CIMT test**, based on their **TJC, SJC, ESR and CRP** results — offering a cost-effective alternative for test-necessity assessment. Backed by data, it enhances accuracy over doctors' instincts, addressing cardiovascular risk efficiently.
 
+**Two problems in society, one model:**
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**💸 The financial problem.** CIMT is the single most expensive test in the entire workup — **₹4,500**, which is roughly **90–95% of the total cost** of every test a patient needs. Every scan that was never necessary is money a family did not have to spend. A model that says *"this patient does not need it"* is worth more than the scan it skips.
+
+</td>
+<td width="50%" valign="top">
+
+**🩺 The expertise problem.** An experienced rheumatologist can weigh TJC, SJC, ESR and CRP almost instinctively. An intern, an MD in training, or a doctor in a small clinic without a rheumatology department cannot. The model puts that same judgement in their hands, so the quality of the assessment stops depending on who happens to be on duty.
+
+</td>
+</tr>
+</table>
+
 In short, it inverts the usual workflow: instead of *"the scan says the patient is at risk"*, it becomes *"the file says this patient needs the scan."*
 
 <table>
 <tr>
 <td align="center" width="25%"><h3>140</h3>patients<br/><sub>single-centre cohort</sub></td>
-<td align="center" width="25%"><h3>10 → 7</h3>features<br/><sub>3 dropped after EDA</sub></td>
+<td align="center" width="25%"><h3>450×</h3>cost gap<br/><sub>₹4,500 scan vs ₹10 workup</sub></td>
 <td align="center" width="25%"><h3>8</h3>models<br/><sub>compared on test accuracy</sub></td>
 <td align="center" width="25%"><h3>92.86%</h3>test accuracy<br/><sub>best model (Bagging + AdaBoost)</sub></td>
 </tr>
 </table>
+
+## 💰 The Cost Case
+
+This is the problem statement the project exists to answer. In the full workup, **the CIMT scan alone accounts for almost the entire bill.**
+
+| Comparison scope | Sum of other tests | CIMT price | Total workup | Difference (CIMT − other) | Multiplier (CIMT ÷ other) | CIMT share of total |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Active inputs only** — TJC + SJC + ESR + CRP (₹10 OPD card) | ₹10 <sub>(₹0 if OPD waived)</sub> | **₹4,500** | ₹4,510 | ₹4,490 | **450×** | **99.78%** <sub>(100% at ₹0)</sub> |
+| **All 6 other tests** — inputs + RF + Anti-CCP (AIIMS waived) | ₹460 <sub>(₹450 if OPD waived)</sub> | **₹4,500** | ₹4,960 | ₹4,040 | 9.78× <sub>(10× at ₹450)</sub> | 90.73% <sub>(90.91% at ₹450)</sub> |
+| **All 6 other tests** — unwaived govt base tariff (OPD ₹10 + CRP ₹25 + RF ₹100–150 + Anti-CCP ₹450) | ₹585 – ₹635 | **₹4,500** | ₹5,085 – ₹5,135 | ₹3,865 – ₹3,915 | 7.09× – 7.69× | 87.63% – 88.50% |
+
+**Read the first row.** The entire input set for the model — the OPD card, the joint counts, ESR and CRP — costs **₹10**, against **₹4,500** for the ultrasound. That is a **450×** gap, and it is the reason this project is worth building: the model runs on the cheapest tier of the workup to make a decision about the most expensive tier.
+
+Even in the most generous reading (all six tests included), CIMT still consumes **~88–91%** of the total bill.
+
+### The decision rule
+
+```
+predicted CIMT ≥ 1.0 mm  →  recommend the CIMT ultrasound
+predicted CIMT < 1.0 mm  →  skip the ₹4,500 scan
+```
+
+For a patient paying out of pocket, that single flag is the difference between ₹10 and ₹4,510.
+
+> **The trade-off is asymmetric.** A missed high-risk patient is far more costly — clinically and financially — than one unnecessary scan. Accuracy is therefore the wrong target to optimise; the operating threshold must be tuned for **high sensitivity**, accepting extra false positives because a false positive costs ₹4,500 while a false negative can cost a stroke. That is the first item on the roadmap.
 
 ## 📊 Data Overview
 
@@ -260,6 +302,11 @@ By predicting CIMT inflammation from **TJC, SJC, ESR and CRP**, the model offers
 
 This approach aids the **early detection of subclinical atherosclerosis**, aiming to improve outcomes and reduce morbidity and mortality in RA patients.
 
+**And it addresses two practical problems at once:**
+
+- **Affordability.** The CIMT scan is ~88–99% of a patient's total test bill — ₹4,500 against an input cost of ₹10. When the model says *"not needed"*, the patient keeps that money. In a country where cost is the main reason people delay diagnostic tests, that is not a convenience — it is the difference between being screened and not being screened at all.
+- **Access to expertise.** The same prediction lets an intern, an MD in training, or a doctor without a rheumatology department reach an assessment that would otherwise require an experienced specialist, so care quality stops depending on which doctor the patient happened to meet.
+
 ## ⚠️ Honest Limitations
 
 A 92.86% headline deserves context:
@@ -270,9 +317,13 @@ A 92.86% headline deserves context:
 - **No cross-validation.** A single train–test split; stratified 5-fold or repeated splits would give a far more trustworthy estimate.
 - **Age may be doing most of the work.** With r = 0.56 and nobody under 40 above the threshold, a simple age rule might approach this performance, and that baseline has not been run.
 - **Small cohort, wide inclusion.** 140 patients is enough to demonstrate a pipeline, not to train a deployable clinical model.
+- **The 92.86% is accuracy, not sensitivity.** With a cost-driven rule, the number that matters is *"of the patients who truly need the scan, how many did we catch?"* — and that has not been measured yet. A high-accuracy model can still be the wrong model for this decision.
+- **No probability calibration.** The deployable version needs a calibrated risk score to set a sensitivity-first threshold, not a hard 0/1 label.
 
 ## 🚀 Roadmap
 
+- [ ] **Choose an operating threshold for high sensitivity** — a false negative costs a stroke, a false positive costs ₹4,500
+- [ ] Report sensitivity, specificity, PPV and NPV, not accuracy alone
 - [ ] Stratified k-fold cross-validation with confidence intervals
 - [ ] ROC-AUC / PR-AUC, calibration curves, per-fold confusion matrix
 - [ ] Age-only baseline, to prove the extra features earn their place
@@ -281,6 +332,7 @@ A 92.86% headline deserves context:
 - [ ] SHAP values, to explain individual predictions to a clinician
 - [ ] Hyperparameter search for the Bagging + AdaBoost ensemble
 - [ ] External validation on a second cohort
+- [ ] Cost-benefit simulation: total money saved per 1,000 patients
 
 ## 📁 Repository layout
 
